@@ -402,7 +402,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 	**/
 	function infrastructure_print_backup_restore()
 	{
-		global $langs, $conf;
+		global $langs, $conf, $mc;
 
 		print '	<table class = "centpercent noborderspacing">';
 		$metas	= ['*', '90px', '156px', '120px'];
@@ -411,12 +411,226 @@ SET FOREIGN_KEY_CHECKS = 1;
 						<td colspan = "2" class = "center infrastructuretitleparam">
 							<a href = "'.DOL_URL_ROOT.'/document.php?modulepart=infrastructure&file=sql/update.'.$conf->entity.'">'.$langs->trans('InfrastructureParamAction1').' <b><span>'.$langs->trans('modcomnameInfrastructure').'</span></b> '.$langs->trans('InfrastructureParamAction2').'</a>
 						</td>
-						<td align = "center"><button class = "butAction" type = "submit" value = "bkupParams" name = "action">'.$langs->trans('InfrastructureParamBkup').'</button></td>
+						<td class = "right"><button class = "butAction" type = "submit" value = "bkupParams" name = "action">'.$langs->trans('InfrastructureParamBkup').'</button></td>
 						<td align = "center"><button class = "butAction" type = "submit" value = "restoreParams" name = "action">'.$langs->trans('InfrastructureParamRestore').'</button></td>
 					</tr>';
+		$entities	= infrastructure_get_copy_source_entities();
+		if (!empty($entities)) {
+			$mc->getInfo($conf->entity);
+			$label	= !empty($mc->label) ? $mc->label : $conf->entity;
+			print '	<tr class = "infrastructureheight75">
+						<td colspan = "2" class = "center infrastructuretitleparam">'.$langs->trans('InfrastructureAutoUpdateContent', $label).'</td>
+						<td class = "center infrastructuretitleparam">'.$mc->select_entities('', 'entity', '', false, array($conf->entity), true, array_keys($entities), '', 'minwidth300imp').'</td>
+						<td class = "center"><button class = "butAction" type = "submit" value = "copyParams" name = "action">'.$langs->trans('Copy').'</button></td>
+					</tr>';
+		}
 		print '		<tr><td colspan = "4" align = "center" style = "padding: 0;"><hr></td></tr>';
 		print '		<tr><td colspan = "4" style = "line-height: 1px;">&nbsp;</td></tr>';
 		print '	</table>';
+	}
+
+	/**
+	*	Liste des entités depuis lesquelles l'utilisateur peut copier les paramètres du module (module Multi-Société)
+	*	Mêmes règles que le sélecteur d'entités de Multi-Société : entités actives hors modèles, entités masquées réservées
+	*	au superadministrateur, en mode transverse entités des groupes de l'utilisateur
+	*
+	*	@return		array		Entités autorisées (identifiant => libellé), entité courante exclue
+	**/
+	function infrastructure_get_copy_source_entities()
+	{
+		global $db, $conf, $user, $mc;
+
+		$entities	= array();
+		if (!isModEnabled('multicompany') || ! is_object($mc)) {
+			return $entities;
+		}
+		$superadmin	= !empty($user->admin) && empty($user->entity);
+		$transverse	= getDolGlobalInt('MULTICOMPANY_TRANSVERSE_MODE') && !$superadmin;
+		$sql		= 'SELECT rowid, label FROM '.$db->prefix().'entity';
+		$sql		.= ' WHERE active = 1 AND rowid <> '.((int) $conf->entity);
+		$sql		.= ' AND visible '.($superadmin ? 'IN (0, 1)' : '= 1');
+		if ($transverse) {
+			$sql	.= ' AND rowid IN (SELECT ugu.entity FROM '.$db->prefix().'usergroup_user as ugu WHERE ugu.fk_user = '.((int) $user->id).')';
+		}
+		$sql		.= ' ORDER BY rowid';
+		$resql		= $db->query($sql);
+		if (!$resql) {
+			dol_syslog('infrastructureAdmin.lib::infrastructure_get_copy_source_entities error = '.$db->lasterror(), LOG_ERR);
+			return $entities;
+		}
+		while ($obj = $db->fetch_object($resql)) {
+			if ($transverse && !empty($user->entity) && $mc->checkRight($user->id, $obj->rowid) < 0) {
+				continue;
+			}
+			$entities[(int) $obj->rowid]	= $obj->label;
+		}
+		$db->free($resql);
+		return $entities;
+	}
+
+	/**
+	*	Copie les paramètres du module depuis une autre entité vers l'entité courante (action « copyParams » de la page de paramètres)
+	*
+	*	@param		int		$sourceEntity	Entité source choisie dans la liste
+	*	@return		int						1 = OK, -1 = KO (message d'erreur affiché)
+	**/
+	function infrastructure_copy_params_from_entity($sourceEntity)
+	{
+		global $conf, $langs;
+
+		$sourceEntity	= (int) $sourceEntity;
+		$entities		= infrastructure_get_copy_source_entities();
+		if (!isset($entities[$sourceEntity])) {
+			$langs->load('errors');
+			setEventMessages($langs->trans('ErrorBadValueForParameter', $sourceEntity, 'entity'), null, 'errors');
+			return -1;
+		}
+		if (infrastructure_copy_entity($sourceEntity, $conf->entity) < 0) {
+			setEventMessages($langs->trans('InfrastructureErrorFailedToCopyParameters', $entities[$sourceEntity]), null, 'errors');
+			return -1;
+		}
+		setEventMessages($langs->trans('InfrastructureParametersCopiedFromEntity', $entities[$sourceEntity]), null, 'mesgs');
+		return 1;
+	}
+
+	/**
+	*	Copie les paramètres du module d'une entité vers une autre (module Multi-Société)
+	*	Constantes du module (hors identifiants de connexion aux services externes et constantes de version) et dictionnaire des lignes de texte prédéfini
+	*	Un paramètre déjà présent dans l'entité cible est remplacé, les autres paramètres de l'entité cible sont conservés
+	*
+	*	@param		int		$fromEntity		Entité source
+	*	@param		int		$toEntity		Entité cible
+	*	@return		int						Nombre d'éléments copiés, -1 = KO (aucune modification enregistrée)
+	**/
+	function infrastructure_copy_entity($fromEntity, $toEntity)
+	{
+		global $db;
+
+		$fromEntity	= (int) $fromEntity;
+		$toEntity	= (int) $toEntity;
+		if ($fromEntity <= 0 || $toEntity <= 0 || $fromEntity == $toEntity) {
+			return -1;
+		}
+		$db->begin();
+		$nb	= infrastructure_copy_entity_const('INFRASTRUCTURE_', $fromEntity, $toEntity);
+		$tables	= array(
+						array('table' => 'c_infrastructure_free_text', 'keys' => array('label'), 'cols' => array('content', 'active'), 'filter' => ''),
+					);
+		foreach ($tables as $table) {
+			if ($nb < 0) {
+				break;
+			}
+			$res	= infrastructure_copy_entity_table($table['table'], $table['keys'], $table['cols'], $fromEntity, $toEntity, $table['filter']);
+			$nb		= $res < 0 ? -1 : $nb + $res;
+		}
+		if ($nb < 0) {
+			$db->rollback();
+			return -1;
+		}
+		$db->commit();
+		return $nb;
+	}
+
+	/**
+	*	Copie les constantes du module d'une entité vers une autre
+	*	Les identifiants de connexion aux services externes (clés, secrets, jetons, comptes) et les constantes de version
+	*	restent propres à chaque entité
+	*
+	*	@param		string	$prefix			Préfixe des constantes du module
+	*	@param		int		$fromEntity		Entité source
+	*	@param		int		$toEntity		Entité cible
+	*	@return		int						Nombre de constantes copiées, -1 = KO
+	**/
+	function infrastructure_copy_entity_const($prefix, $fromEntity, $toEntity)
+	{
+		global $db;
+
+		$nb		= 0;
+		$sql	= 'SELECT name, value, type, visible, note FROM '.$db->prefix().'const';
+		$sql	.= ' WHERE entity = '.((int) $fromEntity);
+		$sql	.= ' AND name LIKE \''.$db->escape($db->escapeforlike($prefix)).'%\'';
+		$resql	= $db->query($sql);
+		if (!$resql) {
+			dol_syslog('infrastructureAdmin.lib::infrastructure_copy_entity_const error = '.$db->lasterror(), LOG_ERR);
+			return -1;
+		}
+		while ($obj = $db->fetch_object($resql)) {
+			if (preg_match('/_(VERSION|CLIENT_ID|SECRET|SECRET_DATE|TOKEN|TOKEN_EXPIRE|API_KEY|RELAY_KEY|RELAY_KEY_DATE|RELAY_ACCESS_ID|RELAY_SIREN|RELAY_URL|WEBHOOK_URL|OAUTH_URL)$/', $obj->name)) {
+				continue;
+			}
+			$sqldel	= 'DELETE FROM '.$db->prefix().'const WHERE name = \''.$db->escape($obj->name).'\' AND entity = '.((int) $toEntity);
+			$sqlins	= 'INSERT INTO '.$db->prefix().'const (name, entity, value, type, visible, note)';
+			$sqlins	.= ' VALUES (\''.$db->escape($obj->name).'\', '.((int) $toEntity).', \''.$db->escape($obj->value).'\', \''.$db->escape($obj->type).'\', '.((int) $obj->visible).', '.(is_null($obj->note) ? 'NULL' : '\''.$db->escape($obj->note).'\'').')';
+			if (!$db->query($sqldel) || !$db->query($sqlins)) {
+				dol_syslog('infrastructureAdmin.lib::infrastructure_copy_entity_const error = '.$db->lasterror(), LOG_ERR);
+				$db->free($resql);
+				return -1;
+			}
+			$nb++;
+		}
+		$db->free($resql);
+		return $nb;
+	}
+
+	/**
+	*	Copie les lignes d'une table de paramètres (dictionnaire, modèles de documents) d'une entité vers une autre
+	*	Une ligne déjà présente dans l'entité cible (même clé) est mise à jour, les autres lignes de l'entité cible sont conservées
+	*
+	*	@param		string	$table			Nom de la table, sans préfixe
+	*	@param		array	$keys			Colonnes qui identifient une ligne dans une entité
+	*	@param		array	$cols			Autres colonnes à copier
+	*	@param		int		$fromEntity		Entité source
+	*	@param		int		$toEntity		Entité cible
+	*	@param		string	$filter			Condition SQL supplémentaire sur les lignes à copier (valeurs déjà échappées), '' = toutes les lignes
+	*	@return		int						Nombre de lignes copiées, -1 = KO
+	**/
+	function infrastructure_copy_entity_table($table, $keys, $cols, $fromEntity, $toEntity, $filter)
+	{
+		global $db;
+
+		$nb		= 0;
+		$sql	= 'SELECT '.implode(', ', array_merge($keys, $cols)).' FROM '.$db->prefix().$table;
+		$sql	.= ' WHERE entity = '.((int) $fromEntity).(!empty($filter) ? ' AND '.$filter : '');
+		$resql	= $db->query($sql);
+		if (!$resql) {
+			dol_syslog('infrastructureAdmin.lib::infrastructure_copy_entity_table '.$table.' error = '.$db->lasterror(), LOG_ERR);
+			return -1;
+		}
+		while ($obj = $db->fetch_object($resql)) {
+			$values	= array();
+			foreach (array_merge($keys, $cols) as $col) {
+				$values[$col]	= is_null($obj->$col) ? 'NULL' : '\''.$db->escape($obj->$col).'\'';
+			}
+			$where	= ' WHERE entity = '.((int) $toEntity);
+			foreach ($keys as $key) {
+				$where	.= ' AND '.$key.' = '.$values[$key];
+			}
+			$resqlcheck	= $db->query('SELECT COUNT(*) as nb FROM '.$db->prefix().$table.$where);
+			$objcheck	= $resqlcheck ? $db->fetch_object($resqlcheck) : null;
+			if (! is_object($objcheck)) {
+				dol_syslog('infrastructureAdmin.lib::infrastructure_copy_entity_table '.$table.' error = '.$db->lasterror(), LOG_ERR);
+				$db->free($resql);
+				return -1;
+			}
+			$db->free($resqlcheck);
+			if ((int) $objcheck->nb > 0) {
+				$sets	= array();
+				foreach ($cols as $col) {
+					$sets[]	= $col.' = '.$values[$col];
+				}
+				$sqlwrite	= 'UPDATE '.$db->prefix().$table.' SET '.implode(', ', $sets).$where;
+			} else {
+				$sqlwrite	= 'INSERT INTO '.$db->prefix().$table.' (entity, '.implode(', ', array_keys($values)).') VALUES ('.((int) $toEntity).', '.implode(', ', $values).')';
+			}
+			if (!$db->query($sqlwrite)) {
+				dol_syslog('infrastructureAdmin.lib::infrastructure_copy_entity_table '.$table.' error = '.$db->lasterror(), LOG_ERR);
+				$db->free($resql);
+				return -1;
+			}
+			$nb++;
+		}
+		$db->free($resql);
+		return $nb;
 	}
 
 	/**

@@ -651,7 +651,10 @@
 	<Version Number="21.8.23" MonthVersion="2026-11">
 		<change type='chg'>Hook updateTotalPrice : sur une facture client, le mode de TVA choisi sur la facture (extraparams 'roundingmode' : '0' = Mode 1, '1' = Mode 2, posé par les liens Mode 1 / Mode 2 du montant de TVA d'une facture brouillon du cœur LTS) passe avant la constante de l'instance, comme CommonObject::update_price(). Une facture sans ce choix suit la constante, comme avant.</change>
 	</Version>
-	<InfraS Downloaded="20261124"/>
+	<Version Number="21.9.0" MonthVersion="2026-12">
+		<change type='add'>Paramètres : copie des paramètres du module depuis une autre entité vers l'entité courante (module Multi-Société), dans la section sauvegarde / restauration. Sont copiées les constantes du module et le dictionnaire des lignes de texte prédéfini (identifiées par leur libellé), hors identifiants de connexion aux services externes (clés, secrets, jetons, comptes) et constantes de version ; un paramètre déjà présent dans l'entité courante est remplacé, les autres sont conservés. Réservé aux administrateurs et au droit de sauvegarde / restauration, liste limitée aux entités accessibles à l'utilisateur (mêmes règles que le sélecteur d'entités de Multi-Société).</change>
+	</Version>
+	<InfraS Downloaded="20261208"/>
 	<Dolibarr minVersion="21.0.0" maxVersion="24.x.x"/>
 	<PHP minVersion="7.4" maxVersion="8.4"/>
 </changelog>

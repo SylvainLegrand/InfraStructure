@@ -58,6 +58,13 @@
 	$label			= GETPOST('label', 'alpha');
 	$confirm_mesg	= '';
 	$result			= '';
+	// Copie des paramètres depuis une autre entité (Multi-Société)
+	if ($action == 'copyParams' && $accessright == 2) {
+		if (infrastructure_copy_params_from_entity(GETPOSTINT('entity')) > 0) {
+			header('Location: '.$_SERVER['PHP_SELF']);
+			exit;
+		}
+	}
 	//Sauvegarde / Restauration
 	if ($action == 'bkupParams') {
 		$result	= infrastructure_bkup_module ('infrastructure');
