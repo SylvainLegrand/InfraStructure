@@ -1040,9 +1040,10 @@
 		* @param	float					$w				Width
 		* @param	float					$h				Height
 		* @param	Translate|null			$outputlangs	Langue du document (null = langue de session)
+		* @param	int|null				$descFullLine	Option « description sur toute la largeur de la page » du modèle InfraSPlus appelant (null = modèle sans cette option : texte sur toute la largeur du tableau, comportement historique ; 0 = texte limité à la colonne Désignation ; 1 = toute la largeur)
 		* @return	void
 		*/
-		public function pdfAddTitle(&$pdf, &$object, &$line, $label, $description, $posx, $posy, $w, $h, $outputlangs = null)
+		public function pdfAddTitle(&$pdf, &$object, &$line, $label, $description, $posx, $posy, $w, $h, $outputlangs = null, $descFullLine = null)
 		{
 			global $hidedesc;
 
@@ -1075,6 +1076,15 @@
 			// est positionnée en rang 1 (INFRASPLUS_PDF_WITH_NUM_COLUMN + INFRASPLUS_PDF_NUMCOL_REF=1).
 			$titleTextX			= !empty($posx) ? $posx : $titleBlockX;
 			$titleTextW			= $titleBlockX + $titleBlockW - $titleTextX;
+			// Modèle InfraSPlus avec l'option « description sur toute la largeur de la page » désactivée : la description (liste à puces d'un titre en mode liste ou condensé comprise) reste dans la colonne Désignation ($w) au lieu de passer sous les colonnes Qté / TVA / Total. Le libellé du titre est limité de la même façon quand le titre porte ses totaux sur sa ligne (INFRASTRUCTURE_PDF_TITLE_WITH_TOTAL). Le bandeau de fond reste pleine largeur.
+			$descTextW			= $titleTextW;
+			$labelTextW			= $titleTextW;
+			if ($descFullLine !== null && empty($descFullLine) && $w > 0) {
+				$descTextW		= min($titleTextW, $w);
+				if (isset($line->infrastructure_title_total_ht)) {
+					$labelTextW	= $descTextW;
+				}
+			}
 			// Manage background color
 			// Couleur du texte du titre : noir par défaut, puis blanc automatique sur fond sombre (infrastructure_getPdfBackgroundStyle), puis couleur INFRASTRUCTURE_PDF_TITLE_COLOR si renseignée. La remise au noir doit précéder ces deux étapes : placée après (jusqu'en 21.8.12), elle annulait la couleur configurée et le blanc automatique.
 			$pdf->SetTextColor(0, 0, 0);
@@ -1123,15 +1133,15 @@
 			$pdf->setCellPaddings($curentCellPaddinds['L'], 1, $curentCellPaddinds['R'], 1);
 			$posYBeforeTile = $pdf->GetY();
 			if ($label === strip_tags($label) && $label === dol_html_entity_decode($label, ENT_QUOTES)) {
-				$pdf->MultiCell($titleTextW, $h, $label, 0, 'L', $fillDescBloc); // Pas de HTML dans la chaine
+				$pdf->MultiCell($labelTextW, $h, $label, 0, 'L', $fillDescBloc); // Pas de HTML dans la chaine
 			} else {
-				$pdf->writeHTMLCell($titleTextW, $h, $titleTextX, $posy, $label, 0, 1, $fillDescBloc, true, 'J', true); // et maintenant avec du HTML
+				$pdf->writeHTMLCell($labelTextW, $h, $titleTextX, $posy, $label, 0, 1, $fillDescBloc, true, 'J', true); // et maintenant avec du HTML
 			}
 			$posYBeforeDesc = $pdf->GetY();
 			if ($description && !($hidedesc ?? 0)) {
 				$pdf->setColor('text', 0, 0, 0);
 				$pdf->SetFont('', '', $size_title - 1);
-				$pdf->writeHTMLCell($titleTextW, $h, $titleTextX, $posYBeforeDesc + 1, $description, 0, 1, $fillDescBloc, true, 'J', true);
+				$pdf->writeHTMLCell($descTextW, $h, $titleTextX, $posYBeforeDesc + 1, $description, 0, 1, $fillDescBloc, true, 'J', true);
 			}
 			//background color
 			if ($fillBackground) {
@@ -1139,7 +1149,7 @@
 				// getStringHeight() doit utiliser la même largeur que celle utilisée pour le rendu réel du libellé
 				// ($titleTextW, potentiellement plus étroite que le bandeau de fond $titleBlockW) : sinon, en cas de
 				// retour à la ligne différent entre les deux largeurs, la hauteur du bandeau de fond serait sous-estimée.
-				$cell_height	= $pdf->getStringHeight($titleTextW, $label) + $backgroundCellHeightOffset;
+				$cell_height	= $pdf->getStringHeight($labelTextW, $label) + $backgroundCellHeightOffset;
 				$bgStartX		= $titleBlockX;
 				$bgW			= $titleBlockW;
 				// POUR LES PDF DE TYPE PDF_EVOLUTION (ceux avec les colonnes configurables)
@@ -1161,7 +1171,11 @@
 			if (isset($line->infrastructure_title_total_ht)) {
 				$pdfModel	= infrastructure_getCallerNativePdfModel($object);
 				if (is_object($pdfModel)) {
+					// Les MultiCell des colonnes (ln = 1) ramènent le curseur sous la ligne du titre : sans ce repositionnement, le modèle PDF place la ligne suivante juste sous le libellé et non sous la description (liste à puces d'un titre en mode liste ou condensé), d'où des textes superposés
+					$posXAfterTitle	= $pdf->GetX();
+					$posYAfterTitle	= $pdf->GetY();
 					infrastructure_drawTitleColumnsAtPosY($pdf, $pdfModel, $object, $line, $infrastructure_last_title_posy, $outputlangs);
+					$pdf->SetXY($posXAfterTitle, $posYAfterTitle);
 				}
 			}
 			// Retour au noir : sans fond ni description, la couleur du titre resterait active pour les lignes suivantes.
@@ -2039,6 +2053,9 @@
 					$label = $description;
 					$description = '';
 				}
+				// Variables de substitution (__EXTRAFIELD_MARQUE__, __REF__...) dans le libellé et la description des titres et sous-totaux, lus bruts sur la ligne (devis DE26-12_0438 rgenergies)
+				$label			= infrastructure_pdfSubstitute($object, $outputlangs, $label);
+				$description	= infrastructure_pdfSubstitute($object, $outputlangs, $description);
 				if ($line->qty == -99) {
 					return 1;
 				} elseif ($line->qty > 90) {
@@ -2082,7 +2099,7 @@
 					$posy = $pdf->GetY();
 					return 1;
 				} elseif ($line->qty < 10) {
-					$this->pdfAddTitle($pdf, $object, $line, $label, $description, $posx, $posy, $w, $h, $outputlangs);
+					$this->pdfAddTitle($pdf, $object, $line, $label, $description, $posx, $posy, $w, $h, $outputlangs, isset($parameters['desc_full_line']) ? $parameters['desc_full_line'] : null);
 					if ($object->element == 'delivery') {
 						$pdf->SetTextColor(255, 255, 255);
 					}

@@ -1861,6 +1861,38 @@
 	}
 
 	/**
+	*	Applique les variables de substitution Dolibarr (__EXTRAFIELD_XXX__, __REF__, __THIRDPARTY_NAME__...) à un texte de titre ou de sous-total imprimé en PDF.
+	*	Le libellé et la description d'un titre sont lus bruts sur la ligne : sans cet appel, « Fourniture PAC __EXTRAFIELD_MARQUE__ » sortait tel quel dans le PDF (devis DE26-12_0438 de rgenergies).
+	*	Les variables inconnues sont laissées en l'état (comportement du cœur). Le tableau de substitution, coûteux, est mis en cache par document et par langue.
+	*
+	*	@param	CommonObject	$object			Document parent
+	*	@param	Translate|null	$outputlangs	Langue du document (null = langue de session)
+	*	@param	string			$text			Texte à traiter
+	*	@return	string							Texte avec les variables remplacées
+	**/
+	function infrastructure_pdfSubstitute($object, $outputlangs, $text)
+	{
+		global $langs;
+
+		static $cache	= [];
+
+		if (empty($text) || !is_object($object) || !preg_match('/__[A-Z0-9]+(?:_[A-Z0-9]+)*__/', $text)) {
+			return $text;
+		}
+		$outputlangs	= is_object($outputlangs) ? $outputlangs : $langs;
+		if (!function_exists('pdf_getSubstitutionArray')) {
+			include_once DOL_DOCUMENT_ROOT.'/core/lib/pdf.lib.php';
+		}
+		$cacheKey		= spl_object_hash($object).'|'.(isset($object->element) ? $object->element : '').'|'.(isset($object->id) ? $object->id : 0).'|'.spl_object_hash($outputlangs);
+		if (!isset($cache[$cacheKey])) {
+			$substitutionarray	= pdf_getSubstitutionArray($outputlangs, null, $object);
+			complete_substitutions_array($substitutionarray, $outputlangs, $object);
+			$cache[$cacheKey]	= $substitutionarray;
+		}
+		return make_substitutions($text, $cache[$cacheKey], $outputlangs);
+	}
+
+	/**
 	*	Redessine les valeurs des colonnes TVA, Total HT (et Total TTC si disponible) sur la ligne d'un titre porteur de totaux stockés.
 	*	Utilisé après un saut de page où les hooks vat/total ont été neutralisés (sinon Dolibarr les dessinerait avec le $curY d'origine — avant le saut de page — soit dans la zone d'en-tête de la nouvelle page).
 	*	Compatible modèles natifs Dolibarr legacy (pdf_azur, pdf_cyan, pdf_crabe, pdf_sponge, pdf_einstein) via les propriétés posxXXX / postotalht, et modèles modernes à cols (pdf_octopus, pdf_eratosthene) via $pdfModel->cols.

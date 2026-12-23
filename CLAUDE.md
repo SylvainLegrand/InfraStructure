@@ -20,7 +20,7 @@ Informations module (issues du code et du changelog local) :
 - Licence : GPL v3+
 - Compatibilité Dolibarr : `21.0.0` à `24.x.x`
 - Compatibilité PHP : `7.4` à `8.4`
-- Dernière version locale : `21.9.0` (2026-12)
+- Dernière version locale : `21.9.1` (2026-12)
 - Schéma de numérotation : depuis `18.1.0`, le module aligne sa version majeure sur la version minimale de Dolibarr supportée (même convention que `infraspackplus`). Format : `<dolibarrMin>.<mineur>.<patch>`. Les versions antérieures (jusqu'à `3.30.1`) suivaient une numérotation indépendante.
 - Dépendance obligatoire : aucune
 - Conflit : module **Milestone/Jalon** (iNodbox) — les deux modules ne peuvent pas être activés simultanément
@@ -288,8 +288,8 @@ La classe `ActionsInfrastructure` (`class/actions_infrastructure.class.php`) exp
 | `infrasprojectEnrichObjectLine` | cartes de documents | Sous-hook exposé par InfraSProject : retourne via `$this->resprints` le `<td class="infrastructure_ol">` avec checkbox pour les lignes standards (chaîne vide pour les lignes spéciales infrastructure, déjà gérées par le tpl `infrastructureline_row_document.tpl.php`) |
 | `printOriginObjectLine` / `printOriginObjectSubLine` | création depuis objet d'origine | Affichage des lignes spéciales dans les tables d'origine |
 | `ODTSubstitutionLine` | `odtgeneration` | Substitution de variables dans les documents ODT |
-| `pdf_writelinedesc` | `pdfgeneration` | Hook natif Dolibarr : construit le libellé de chaque ligne spéciale avant rendu (sur les sous-totaux : concaténation du libellé complet du titre parent si `INFRASTRUCTURE_CONCAT_TITLE_LABEL_IN_TOTAL_LABEL`, sinon ajout de sa seule numérotation si `INFRASTRUCTURE_USE_NUMEROTATION`), gère les sauts de page puis délègue à `pdfAddTitle` / `pdfAddTotal` |
-| `pdfAddTitle` / `pdfAddTotal` | `pdfgeneration` | Rendu PDF spécifique des titres et sous-totaux |
+| `pdf_writelinedesc` | `pdfgeneration` | Hook natif Dolibarr : construit le libellé de chaque ligne spéciale avant rendu (sur les sous-totaux : concaténation du libellé complet du titre parent si `INFRASTRUCTURE_CONCAT_TITLE_LABEL_IN_TOTAL_LABEL`, sinon ajout de sa seule numérotation si `INFRASTRUCTURE_USE_NUMEROTATION`), remplace les variables de substitution (`__EXTRAFIELD_XXX__`, `__REF__`…) du libellé et de la description par `infrastructure_pdfSubstitute()` (21.9.1), gère les sauts de page puis délègue à `pdfAddTitle` / `pdfAddTotal` |
+| `pdfAddTitle` / `pdfAddTotal` | `pdfgeneration` | Rendu PDF spécifique des titres et sous-totaux. `pdfAddTitle()` limite la description (et le libellé d'un titre porteur de ses totaux) à la colonne Désignation quand InfraSPackPlus transmet `desc_full_line` à 0 (dernier paramètre optionnel `$descFullLine`, 21.9.1), et remet le curseur sous la description après le dessin des colonnes de totaux |
 | `beforePDFCreation` | `pdfgeneration` | Préparation des lignes (factures de situation, recap), applique la numérotation (`infrastructure_addNumerotation()`) |
 | `afterPDFCreation` | `pdfgeneration` | Post-traitement (page récap si configuré) |
 | `beforePercentCalculation` | `pdfgeneration` | Support des factures de situation |

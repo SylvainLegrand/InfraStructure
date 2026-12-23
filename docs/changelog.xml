@@ -654,7 +654,12 @@
 	<Version Number="21.9.0" MonthVersion="2026-12">
 		<change type='add'>Paramètres : copie des paramètres du module depuis une autre entité vers l'entité courante (module Multi-Société), dans la section sauvegarde / restauration. Sont copiées les constantes du module et le dictionnaire des lignes de texte prédéfini (identifiées par leur libellé), hors identifiants de connexion aux services externes (clés, secrets, jetons, comptes) et constantes de version ; un paramètre déjà présent dans l'entité courante est remplacé, les autres sont conservés. Réservé aux administrateurs et au droit de sauvegarde / restauration, liste limitée aux entités accessibles à l'utilisateur (mêmes règles que le sélecteur d'entités de Multi-Société).</change>
 	</Version>
-	<InfraS Downloaded="20261208"/>
+	<Version Number="21.9.1" MonthVersion="2026-12">
+		<change type='fix'>PDF : les variables de substitution (__EXTRAFIELD_MARQUE__, __REF__, etc.) du libellé et de la description d'un titre ou d'un sous-total sont désormais remplacées (nouvelle fonction infrastructure_pdfSubstitute()) ; elles sortaient telles quelles dans le document.</change>
+		<change type='fix'>PDF, titre avec totaux sur sa ligne (INFRASTRUCTURE_PDF_TITLE_WITH_TOTAL) et description ou liste à puces : le curseur PDF est remis sous la description après le dessin des colonnes de totaux ; la ligne suivante n'est plus dessinée par-dessus la liste à puces d'un titre en mode liste ou condensé.</change>
+		<change type='fix'>PDF InfraSPackPlus : la description d'un titre (liste à puces comprise) respecte l'option « description sur toute la largeur de la page » ; désactivée, elle reste dans la colonne Désignation au lieu de passer sous les colonnes Qté, TVA et Total, et le libellé d'un titre porteur de ses totaux est limité de la même façon. pdfAddTitle() reçoit un dernier paramètre optionnel $descFullLine ; sans lui (modèles natifs), la largeur reste celle d'avant.</change>
+	</Version>
+	<InfraS Downloaded="20261223"/>
 	<Dolibarr minVersion="21.0.0" maxVersion="24.x.x"/>
 	<PHP minVersion="7.4" maxVersion="8.4"/>
 </changelog>
