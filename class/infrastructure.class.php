@@ -598,7 +598,7 @@
 		*/
 		public static function isTitle(&$line, $level = -1)
 		{
-			$res	= !empty($line->special_code) && $line->special_code == self::getModuleNumber() && $line->product_type == 9 && $line->qty <= 9;
+			$res	= !empty($line->special_code) && $line->special_code == self::getModuleNumber() && $line->product_type == 9 && $line->qty <= 9 && !self::isInvisibleVatLine($line);
 			if ($res && $level > -1) {
 				return $line->qty == $level;
 			} else {
@@ -631,12 +631,23 @@
 		}
 
 		/**
+		* Invisible line added in memory during the generation of a PDF to carry the VAT of the lines removed from it (see infrastructure_addFoldedVatLines()). It is neither a title nor a subtotal.
+		*
+		* @param	CommonObjectLine	$line	Line object to test
+		* @return	bool
+		*/
+		public static function isInvisibleVatLine(&$line)
+		{
+			return !empty($line->special_code) && $line->special_code == self::getModuleNumber() && $line->product_type == 9 && $line->qty == -99;
+		}
+
+		/**
 		* @param CommonObjectLine $line
 		* @return bool
 		*/
 		public static function isModInfrastructureLine(&$line)
 		{
-			return self::isTitle($line) || self::isTotal($line) || self::isFreeText($line);
+			return self::isTitle($line) || self::isTotal($line) || self::isFreeText($line) || self::isInvisibleVatLine($line);
 		}
 
 		/**
