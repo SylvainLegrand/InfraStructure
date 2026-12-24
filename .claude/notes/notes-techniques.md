@@ -382,6 +382,13 @@ infrasdiscount_isInfrastructureTotal($line)  // qty ∈ [91..99]
 
 Les calculs de remise en cascade ignorent ces lignes, ce qui garantit la cohérence des sous-totaux en présence de lignes de remise.
 
+### Lignes repliées ou masquées : non imprimées mais toujours comptées (fix 21.9.2 / InfraSPackPlus 21.19.1)
+
+- Titre en mode liste / condensé ou option « Cacher le détail des ensembles » : les lignes retirées de `$object->lines` sont gardées sur leur titre, propriété `infrastructure_folded_lines` (`infrastructure_addFoldedLines()`).
+- Modèles InfraSPlus : `pdf_InfraSPlus_getFoldedLines()` les relit dans la première boucle (calculs), pas dans la boucle de dessin.
+- Autres modèles (cœur Dolibarr et dérivés) : `infrastructure_addFoldedVatLines()` ajoute par taux une ligne invisible (`qty` -99, `TInfrastructure::isInvisibleVatLine()`), sans hauteur, jamais en dernière position du document.
+- `total_tva` d'un sous-total reste à 0 dans le PDF : les modèles natifs additionnent la TVA de toutes les lignes.
+
 ### Titres avec description : substitutions, curseur après les totaux, largeur de la colonne (fix 21.9.1 / InfraSPackPlus 21.18.6)
 
 - **Symptôme** (devis DE26-12_0438 de rgenergies, modèle `InfraSPlus_D`, `INFRASTRUCTURE_PDF_TITLE_WITH_TOTAL` = 1) : (1) un titre « Fourniture PAC air/air multisplit __EXTRAFIELD_MARQUE__ » sortait tel quel ; (2) les listes à puces des titres « Consommables… » et « Forfait Main d'oeuvre… » (mode `print_as_list`) se dessinaient l'une sur l'autre ; (3) ces listes passaient sous les colonnes Qté / TVA / Total même avec l'option InfraSPackPlus « description sur toute la largeur de la page » (`INFRASPLUS_PDF_DESC_FULL_LINE`) désactivée.

@@ -659,7 +659,13 @@
 		<change type='fix'>PDF, titre avec totaux sur sa ligne (INFRASTRUCTURE_PDF_TITLE_WITH_TOTAL) et description ou liste à puces : le curseur PDF est remis sous la description après le dessin des colonnes de totaux ; la ligne suivante n'est plus dessinée par-dessus la liste à puces d'un titre en mode liste ou condensé.</change>
 		<change type='fix'>PDF InfraSPackPlus : la description d'un titre (liste à puces comprise) respecte l'option « description sur toute la largeur de la page » ; désactivée, elle reste dans la colonne Désignation au lieu de passer sous les colonnes Qté, TVA et Total, et le libellé d'un titre porteur de ses totaux est limité de la même façon. pdfAddTitle() reçoit un dernier paramètre optionnel $descFullLine ; sans lui (modèles natifs), la largeur reste celle d'avant.</change>
 	</Version>
-	<InfraS Downloaded="20261223"/>
+	<Version Number="21.9.2" MonthVersion="2026-12">
+		<change type='fix'>PDF, titre avec l'option « Imprimer les détails de ce titre sous forme de liste » ou « … en condensé » : les lignes regroupées sous le titre ne sont pas détaillées (ni prix, ni quantité facturée), mais elles comptent désormais dans les calculs du pied de document. Leur TVA manquait dans la TVA par taux, d'où HT + TVA différent du TTC. Avec les modèles standard de Dolibarr et leurs dérivés, la TVA pouvait au contraire être comptée deux fois quand le bloc avait un sous-total.</change>
+		<change type='fix'>PDF, option « Cacher le détail des ensembles » : même correction, la TVA des lignes masquées est toujours comptée (elle sortait à 0 avec les modèles InfraSPackPlus). InfraSPackPlus 21.19.1 est nécessaire pour ses modèles.</change>
+		<change type='fix'>PDF, titre en mode liste ou condensé dont le sous-total n'est pas imprimé : les lignes situées après la fin du bloc ne sont plus ajoutées à la liste de ce titre.</change>
+		<change type='fix'>PDF, facture au modèle sponge : les titres et sous-totaux, retirés du document pour le calcul de l'avancement, sont remis en place une fois le PDF terminé ; un second PDF généré à partir du même objet les perdait.</change>
+	</Version>
+	<InfraS Downloaded="20261224"/>
 	<Dolibarr minVersion="21.0.0" maxVersion="24.x.x"/>
 	<PHP minVersion="7.4" maxVersion="8.4"/>
 </changelog>

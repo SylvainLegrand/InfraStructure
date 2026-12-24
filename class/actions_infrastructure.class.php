@@ -1258,6 +1258,7 @@
 		public function beforePercentCalculation($parameters, &$object, &$action = '')
 		{
 			if ($object->name == 'sponge' && isset($parameters['object']) && !empty($parameters['object']->lines)) {
+				$parameters['object']->context['infrastructureCache']['linesBeforePercent']	= $parameters['object']->lines;	// Remises en place par afterPDFCreation() : un second PDF du même objet n'aurait plus ni titres ni lignes repliées
 				foreach ($parameters['object']->lines as $k => $line) {
 					if (TInfrastructure::isModInfrastructureLine($line)) {
 						unset($parameters['object']->lines[$k]);
@@ -1281,7 +1282,7 @@
 			$i		= intval($parameters['i']);
 			$line	= isset($object->lines[$i]) ? $object->lines[$i] : null;
 			if ($this->isModInfrastructureLine($parameters, $object)) {
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				if ($this->infrastructure_sum_qty_enabled === true) {
 					$line_qty = intval($line->qty);
 					if ($line_qty < 50) {
@@ -1372,7 +1373,7 @@
 			$outputlangs	= !empty($parameters['outputlangs']) && is_object($parameters['outputlangs']) ? $parameters['outputlangs'] : $langs;	// Langue du document pour le format des montants (repli : langue de session)
 			if ($this->isModInfrastructureLine($parameters, $object)) {
 				// VAT lines invisibles injectées par beforePDFCreation (mode hideInnerLines)
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				// Titres porteurs de totaux stockés (option INFRASTRUCTURE_PDF_TITLE_WITH_TOTAL active) : on neutralise systématiquement le hook (resprints vide), pdfAddTitle redessine manuellement les colonnes au bon Y (le padding top 1mm du libellé titre n'est pas pris en compte par le $curY que Dolibarr passe à printStdColumnContent, ce qui produit un décalage vertical sans cette neutralisation).
 				if (TInfrastructure::isTitle($line) && isset($line->infrastructure_title_total_ht)) {
 					$this->resprints	= '';
@@ -1494,7 +1495,7 @@
 			$use_multicurrency	= isModEnabled('multicurrency') && isset($object->multicurrency_tx) && $object->multicurrency_tx != 1 ? 1 : 0;
 			if ($this->isModInfrastructureLine($parameters, $object)) {
 				// VAT lines invisibles injectées par beforePDFCreation (mode hideInnerLines)
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				// Titres porteurs de totaux stockés (option INFRASTRUCTURE_PDF_TITLE_WITH_TOTAL active) : neutralisation systématique du hook, voir le commentaire équivalent dans pdf_getlinetotalexcltax.
 				if (TInfrastructure::isTitle($line) && isset($line->infrastructure_title_total_ttc)) {
 					$this->resprints	= '';
@@ -1560,7 +1561,7 @@
 			$i		= intval($parameters['i']);
 			$line	= isset($object->lines[$i]) ? $object->lines[$i] : null;
 			if ($this->isModInfrastructureLine($parameters, $object)) {
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				$this->resprints = ' ';
 				return 1;
 			}
@@ -1589,7 +1590,7 @@
 			$line	= isset($object->lines[$i]) ? $object->lines[$i] : null;
 			$outputlangs	= !empty($parameters['outputlangs']) && is_object($parameters['outputlangs']) ? $parameters['outputlangs'] : $langs;	// Langue du document pour le format des montants (repli : langue de session)
 			if ($this->isModInfrastructureLine($parameters, $object)) {
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				$this->resprints = ' ';
 				// On récupère les montants du bloc pour les afficher dans la ligne de sous-total
 				if (TInfrastructure::isTotal($line)) {
@@ -1643,7 +1644,7 @@
 			$line	= isset($object->lines[$i]) ? $object->lines[$i] : null;
 			$outputlangs	= !empty($parameters['outputlangs']) && is_object($parameters['outputlangs']) ? $parameters['outputlangs'] : $langs;	// Langue du document pour le format des montants (repli : langue de session)
 			if ($this->isModInfrastructureLine($parameters, $object)) {
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				$this->resprints = ' ';
 				// Affichage de la remise
 				if (TInfrastructure::isTotal($line)) {
@@ -1692,7 +1693,7 @@
 			$line	= isset($object->lines[$i]) ? $object->lines[$i] : null;
 
 			if ($this->isModInfrastructureLine($parameters, $object)) {
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				$this->resprints = ' ';
 				return 1;
 			}
@@ -1772,7 +1773,7 @@
 						}
 					}
 				}
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				$this->resprints = ' ';
 				return 1;
 			}
@@ -1813,7 +1814,7 @@
 			$i		= intval($parameters['i']);
 			$line	= isset($object->lines[$i]) ? $object->lines[$i] : null;
 			if ($this->isModInfrastructureLine($parameters, $object)) {
-				if ($line && $line->qty == -99) { $this->resprints = ' '; return 1; }
+				if ($line && $line->qty == -99) { $this->resprints = ''; return 1; }
 				$this->resprints = ' ';
 				return 1;
 			}
@@ -1848,6 +1849,7 @@
 				$object->context	= [];
 			}
 			$object->context['infrastructureCache']	= [];
+			infrastructure_removeFoldedVatLines($object);
 			// Réinitialise les caches du mécanisme show_table_header_before (instance ActionsInfrastructure réutilisée entre PDFs successifs). Le cache du modèle PDF natif appelant est porté par $object->context['infrastructureCache'] et donc déjà réinitialisé par la ligne précédente.
 			$this->cachedRedrawnHeaderPages		= [];
 			$this->cachedNativeTabTop			= null;
@@ -1903,6 +1905,7 @@
 				if (!empty($hideInnerLines)) { // si c une ligne de titre
 					$fk_parent_line	= 0;
 					$TLines			= [];
+					$hiddenLines	= [];	// Lignes de détail masquées, par rang de leur titre parent
 					$original_count = count($object->lines);
 						foreach ($object->lines as $k => &$line) {
 						// to keep compatibility with supplier order and old versions (rowid was replaced with id in fetch lines method)
@@ -1932,21 +1935,10 @@
 							$inBlockTotal	= !empty($hasParentTitle) && infrastructure_getCachedTitleHasTotal($object, $hasParentTitle, false);
 							if (!$inBlockTotal && empty(TInfrastructure::isModInfrastructureLine($line))) {	// pas dans un bloc avec sous-total => on l'affiche
 								$TLines[] = $line;
+							} elseif ($inBlockTotal && $line->product_type != 9) {	// masquée, mais gardée sur son titre : elle compte toujours dans la TVA et les autres calculs du document
+								$hiddenLines[$hasParentTitle->rang][] = $line;
 							}
 							if ($line->product_type == 9 && $line->rowid > 0) {
-								// Inject invisible VAT lines here
-								if (!empty($line->TTotal_tva)) {
-									foreach ($line->TTotal_tva as $vatrate => $vatamount) {
-										$vatLine				= clone $line;
-										$vatLine->qty			= -99;
-										$vatLine->tva_tx		= $vatrate;
-										$vatLine->total_tva		= $vatamount;
-										$vatLine->total_ht		= 0;
-										$vatLine->total_ttc		= 0;
-										$vatLine->TTotal_tva	= null; // Clear to avoid recursion/confusion
-										$TLines[]				= $vatLine;
-									}
-								}
 								$lineForDisplay					= clone $line;
 								$lineForDisplay->TTotal_tva		= null;
 								$lineForDisplay->total_tva		= 0;
@@ -1961,6 +1953,11 @@
 						}
 					}
 
+					foreach ($TLines as $displayedLine) {
+						if (TInfrastructure::isTitle($displayedLine) && !empty($hiddenLines[$displayedLine->rang])) {
+							infrastructure_addFoldedLines($displayedLine, $hiddenLines[$displayedLine->rang]);
+						}
+					}
 					$nblignes		= count($TLines);
 					// Sauvegarde des lignes originales pour permettre un recalcul de secours (cf. pdfAddTotal en mode hideInnerLines).
 					$originalLines	= $object->lines;
@@ -1974,6 +1971,9 @@
 				}
 			}
 			infrastructure_warmPDFInfrastructureCache($object);
+			if (in_array('pdfgeneration', $TContext)) {
+				infrastructure_addFoldedVatLines($object);
+			}
 			return 0;
 		}
 
@@ -2038,6 +2038,12 @@
 					}
 				}
 				$line = &$object->lines[$i];
+				if (TInfrastructure::isInvisibleVatLine($line)) {
+					// Ligne invisible : elle ne prend aucune place. Les modèles sans colonnes (azur, crabe, einstein...) ajoutent 2 mm après chaque ligne, on les retire d'avance.
+					$pdfModel	= infrastructure_getCallerNativePdfModel($object);
+					$pdf->SetY($parameters['posy'] - (is_object($pdfModel) && empty($pdfModel->cols) ? 2 : 0));
+					return 1;
+				}
 				// Unset on Dolibarr < 20.0
 				if ($object->element == 'delivery' && !empty($object->commande->expeditions[$line->fk_elementdet])) unset($object->commande->expeditions[$line->fk_elementdet]);
 				// Unset on Dolibarr >= 20.0
@@ -2056,9 +2062,7 @@
 				// Variables de substitution (__EXTRAFIELD_MARQUE__, __REF__...) dans le libellé et la description des titres et sous-totaux, lus bruts sur la ligne (devis DE26-12_0438 rgenergies)
 				$label			= infrastructure_pdfSubstitute($object, $outputlangs, $label);
 				$description	= infrastructure_pdfSubstitute($object, $outputlangs, $description);
-				if ($line->qty == -99) {
-					return 1;
-				} elseif ($line->qty > 90) {
+				if ($line->qty > 90) {
 					if (getDolGlobalInt('INFRASTRUCTURE_CONCAT_TITLE_LABEL_IN_TOTAL_LABEL')) {
 						$label .= ' '.infrastructure_getTitle($object, $line);
 					} elseif (getDolGlobalInt('INFRASTRUCTURE_USE_NUMEROTATION')) {
@@ -2603,6 +2607,10 @@
 		{
 			$object = $parameters['object'];
 
+			if (!empty($object->context['infrastructureCache']['linesBeforePercent'])) {
+				$object->lines	= $object->context['infrastructureCache']['linesBeforePercent'];
+				unset($object->context['infrastructureCache']['linesBeforePercent']);
+			}
 			if ((getDolGlobalString('INFRASTRUCTURE_PROPAL_ADD_RECAP') && $object->element == 'propal') || (getDolGlobalString('INFRASTRUCTURE_COMMANDE_ADD_RECAP') && $object->element == 'commande') || (getDolGlobalString('INFRASTRUCTURE_INVOICE_ADD_RECAP') && $object->element == 'facture')) {
 				// Délégation à InfraSPackPlus quand un modèle InfraSPlus est utilisé : le récap est alors rendu INTÉGRÉ dans le PDF (page récap dessinée par pdf_InfraSPlus_subtotal_recap avant la finalisation du document) au lieu d'être généré ici dans un fichier _recap.pdf séparé puis fusionné. Évite le double rendu et conserve un seul flux de génération. La détection se fait via $_SESSION['InfraSPackPlus_model'] posé dans actions_infraspackplus::beforePDFCreation et nettoyé dans son afterPDFCreation.
 				if (GETPOST('infrastructure_add_recap', 'int') && empty($parameters['fromInfraS']) && empty($_SESSION['InfraSPackPlus_model'])) {

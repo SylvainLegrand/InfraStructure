@@ -2162,6 +2162,8 @@
 	*
 	*	Children are accumulated up to the next infrastructure-line (title, subtotal, free text) — sub-titles terminate the parent's accumulation. The transformation is in-memory only; the database is untouched.
 	*
+	*	The removed children are not printed but must still be counted (VAT by rate, discounts, number of products...) : they are kept on their title line, see infrastructure_addFoldedLines().
+	*
 	*	@param	CommonObject	$object	Document parent (propal, commande, facture...)
 	*	@return	void
 	**/
@@ -2194,8 +2196,7 @@
 		foreach ($object->lines as &$line) {
 			if (TInfrastructure::isTotal($line)) {
 				$TInfo				= infrastructure_get_totalLineFromObject($object, $line, false, 1);
-				$line->total_ht		= $TInfo[0];
-				$line->total_tva	= $TInfo[1];
+				$line->total_ht		= $TInfo[0];	// total_tva reste à 0 : les modèles natifs additionnent la TVA de toutes les lignes, celle du bloc serait comptée deux fois
 				$line->total		= $line->total_ht;
 				$line->total_ttc	= $TInfo[2];
 				if (TInfrastructure::getNiveau($line) == 1) {
@@ -2217,7 +2218,26 @@
 		$groupMode		= '';	// 'list' or 'condensed'
 		$groupBuffer	= '';	// HTML accumulated for the current group
 		$linesToHide	= [];
+		$foldedLines	= [];	// Lignes repliées, par index de leur titre
+		// Rangs des sous-totaux déjà retirés par infrastructure_applyTitleWithTotal() : ils ferment toujours leur bloc, sinon les lignes placées après le sous-total seraient repliées elles aussi
+		$removedRangs	= [];
+		foreach ($object->context['infrastructureCache']['removedTotals'] ?? [] as $removedTotal) {
+			$removedRangs[]	= $removedTotal['total']->rang;
+		}
 		foreach ($object->lines as $idx => $line) {
+			if ($groupTitleIdx >= 0) {
+				foreach ($removedRangs as $removedRang) {
+					if ($removedRang > $object->lines[$groupTitleIdx]->rang && $removedRang < $line->rang) {
+						if ($groupBuffer !== '') {
+							infrastructure_flushPrintAsListGroup($object, $groupTitleIdx, $groupMode, $groupBuffer);
+						}
+						$groupTitleIdx	= -1;
+						$groupMode		= '';
+						$groupBuffer	= '';
+						break;
+					}
+				}
+			}
 			if (TInfrastructure::isTitle($line)) {
 				if ($groupTitleIdx >= 0 && $groupBuffer !== '') {
 					infrastructure_flushPrintAsListGroup($object, $groupTitleIdx, $groupMode, $groupBuffer);
@@ -2232,6 +2252,9 @@
 					continue; // Bloc OL : pas de transformation print_as_list/condensed
 				}
 				// InfraS add end
+				if (!empty($line->infrastructure_folded_lines)) {
+					continue; // Bloc déjà replié (second PDF généré avec le même objet) : la liste est déjà dans la description du titre
+				}
 				if ($printAsList) {
 					$groupTitleIdx	= $idx;
 					$groupMode		= 'list';
@@ -2250,8 +2273,9 @@
 				$groupBuffer	= '';
 			} else {
 				if ($groupTitleIdx >= 0) {
-					$linesToHide[$idx]	= true;
-					$rawLabel			= '';
+					$linesToHide[$idx]				= true;
+					$foldedLines[$groupTitleIdx][]	= $line;
+					$rawLabel						= '';
 					if (!empty($line->label)) {
 						$rawLabel	= $line->label;
 					} elseif (!empty($line->product_label)) {
@@ -2276,6 +2300,9 @@
 		if ($groupTitleIdx >= 0 && $groupBuffer !== '') {
 			infrastructure_flushPrintAsListGroup($object, $groupTitleIdx, $groupMode, $groupBuffer);
 		}
+		foreach ($foldedLines as $titleIdx => $lines) {
+			infrastructure_addFoldedLines($object->lines[$titleIdx], $lines);
+		}
 		if (!empty($linesToHide)) {
 			$newLines	= [];
 			foreach ($object->lines as $idx => $line) {
@@ -2285,6 +2312,133 @@
 			}
 			$object->lines	= array_values($newLines);
 		}
+	}
+
+	/**
+	*	Keep on a title line the document lines removed from the PDF below this title (block printed as a list, condensed, or with its details hidden).
+	*	These lines are not printed but remain part of the document : InfraSPackPlus reads them for its calculations (pdf_InfraSPlus_getFoldedLines()),
+	*	infrastructure_addFoldedVatLines() uses them for the other PDF templates.
+	*	They are stored on the title line itself : they survive a second PDF generated from the same object and disappear when the lines are fetched again.
+	*
+	*	@param	object		$titleLine	Title line of the block
+	*	@param	object[]	$lines		Lines removed from the PDF
+	*	@return	void
+	**/
+	function infrastructure_addFoldedLines(&$titleLine, $lines)
+	{
+		$titleLine->infrastructure_folded_lines	= array_merge($titleLine->infrastructure_folded_lines ?? [], $lines);
+	}
+
+	/**
+	*	Remove from the document the invisible VAT lines added by infrastructure_addFoldedVatLines() for a previous PDF generated from the same object.
+	*
+	*	@param	CommonObject	$object	Document parent (propal, commande, facture...)
+	*	@return	void
+	**/
+	function infrastructure_removeFoldedVatLines(&$object)
+	{
+		if (empty($object->lines) || !is_array($object->lines)) {
+			return;
+		}
+		$object->lines	= array_values(array_filter($object->lines, function ($line) {
+			return empty($line->infrastructure_folded_vat);
+		}));
+	}
+
+	/**
+	*	Add one invisible line per VAT rate, next to the title of each block whose lines were removed from the PDF (see infrastructure_addFoldedLines()).
+	*	Templates other than InfraSPlus add up the VAT of the lines they receive : without these lines, the VAT printed is lower than the VAT of the document.
+	*	The quantity -99 is the marker of the lines ignored by the pdf_* hooks of the module. They must never be the last line of the document : the templates check on the last line that the totals fit on the page.
+	*
+	*	@param	CommonObject	$object	Document parent (propal, commande, facture...)
+	*	@return	void
+	**/
+	function infrastructure_addFoldedVatLines(&$object)
+	{
+		$hasFoldedLines	= false;
+		foreach ($object->lines ?? [] as $line) {
+			if (!empty($line->infrastructure_folded_lines)) {
+				$hasFoldedLines	= true;
+				break;
+			}
+		}
+		if (!$hasFoldedLines) {
+			return;
+		}
+		$pdfModel	= infrastructure_getCallerNativePdfModel($object);
+		if (!is_object($pdfModel) || strpos(get_class($pdfModel), 'pdf_InfraSPlus') === 0) {
+			return;	// Les modèles InfraSPlus lisent eux-mêmes les lignes repliées
+		}
+		$newLines	= [];
+		$nbLines	= count($object->lines);
+		foreach (array_values($object->lines) as $rank => $line) {
+			$vatLines	= !empty($line->infrastructure_folded_lines) ? infrastructure_getFoldedVatLines($object, $line) : [];
+			if ($rank == 0 && $nbLines > 1) {
+				$newLines	= array_merge([$line], $vatLines);	// Premier titre : lignes placées après lui, sinon un pointillé de séparation serait dessiné sous l'en-tête du tableau
+			} else {
+				$newLines	= array_merge($newLines, $vatLines, [$line]);
+			}
+		}
+		$object->lines	= $newLines;
+	}
+
+	/**
+	*	Build the invisible VAT lines of a block : one per VAT rate, with the sum of the amounts of the lines removed from the PDF.
+	*
+	*	@param	CommonObject	$object		Document parent (propal, commande, facture...)
+	*	@param	object			$titleLine	Title line of the block, which carries the lines removed from the PDF
+	*	@return	object[]					Invisible lines
+	**/
+	function infrastructure_getFoldedVatLines($object, $titleLine)
+	{
+		$foldedLines	= $titleLine->infrastructure_folded_lines;
+		$isSituation	= $object->element == 'facture' && $object->type == Facture::TYPE_SITUATION;	// L'avancement est propre à chaque ligne : pas de regroupement
+		$listOuvrages	= [];
+		if (isModEnabled('ouvrage') && class_exists('Ouvrage')) {
+			foreach ($foldedLines as $foldedLine) {
+				if (Ouvrage::isOuvrage($foldedLine)) {
+					$listOuvrages[$foldedLine->id]	= $foldedLine->qty;
+				}
+			}
+		}
+		$fields		= ['total_ht', 'total_tva', 'total_ttc', 'total_localtax1', 'total_localtax2', 'multicurrency_total_ht', 'multicurrency_total_tva', 'multicurrency_total_ttc'];
+		$vatLines	= [];
+		foreach ($foldedLines as $foldedLine) {
+			// Mêmes exclusions que le montant d'un sous-total : lignes en option (hors totaux du document) et lignes d'ouvrage (portées par leurs composants)
+			if (isset($listOuvrages[$foldedLine->id]) || ($foldedLine->special_code == 3 && getDolGlobalString('INFRASTRUCTURE_MANAGE_OL'))) {
+				continue;
+			}
+			$npr	= ((int) $foldedLine->info_bits) & 0x01;
+			$key	= implode('|', [$foldedLine->tva_tx, $foldedLine->vat_src_code ?? '', $npr, $foldedLine->localtax1_tx ?? 0, $foldedLine->localtax2_tx ?? 0, $isSituation ? $foldedLine->id : '']);
+			if (!isset($vatLines[$key])) {
+				$vatLine							= clone $foldedLine;
+				$vatLine->infrastructure_folded_vat	= 1;
+				$vatLine->product_type				= 9;
+				$vatLine->special_code				= TInfrastructure::getModuleNumber();
+				$vatLine->qty						= -99;
+				$vatLine->rang						= $titleLine->rang;
+				$vatLine->label						= '';
+				$vatLine->desc						= '';
+				$vatLine->description				= '';
+				$vatLine->info_bits					= $npr;
+				$vatLine->subprice					= 0;
+				$vatLine->remise_percent			= 0;
+				$vatLine->fk_product				= null;
+				$vatLine->fk_parent_line			= null;
+				$vatLine->date_start				= null;
+				$vatLine->date_end					= null;
+				$vatLine->array_options				= [];
+				foreach ($fields as $field) {
+					$vatLine->$field	= 0;
+				}
+				$vatLines[$key]	= $vatLine;
+			}
+			$qtyOuvrage	= !empty($foldedLine->fk_parent_line) && isset($listOuvrages[$foldedLine->fk_parent_line]) ? $listOuvrages[$foldedLine->fk_parent_line] : 1;
+			foreach ($fields as $field) {
+				$vatLines[$key]->$field	+= ((float) ($foldedLine->$field ?? 0)) * $qtyOuvrage;
+			}
+		}
+		return array_values($vatLines);
 	}
 
 	/**
